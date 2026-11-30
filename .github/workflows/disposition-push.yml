@@ -1,0 +1,29 @@
+name: Disposition Push
+
+on:
+  schedule:
+    # Every 10 minutes. Runs on GitHub Actions rather than the AWS Lambda --
+    # independent infrastructure, independent of whatever's wrong there.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install requests
+      - name: Push today's call dispositions to Zoho
+        env:
+          OZONETEL_API_KEY: ${{ secrets.OZONETEL_API_KEY }}
+          OZONETEL_USERNAME: ${{ secrets.OZONETEL_USERNAME }}
+          ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
+          ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+          ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
+          ZOHO_ACCOUNTS_DOMAIN: ${{ secrets.ZOHO_ACCOUNTS_DOMAIN }}
+          ZOHO_API_DOMAIN: ${{ secrets.ZOHO_API_DOMAIN }}
+        run: python scripts/disposition_push.py
