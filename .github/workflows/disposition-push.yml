@@ -19,6 +19,7 @@ jobs:
         run: pip install requests
       - name: Push today's call dispositions to Zoho
         env:
+          PYTHONPATH: .
           OZONETEL_API_KEY: ${{ secrets.OZONETEL_API_KEY }}
           OZONETEL_USERNAME: ${{ secrets.OZONETEL_USERNAME }}
           ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
