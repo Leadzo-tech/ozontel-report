@@ -103,9 +103,10 @@ def main():
 
         campaign_name = "LeadzoStarterPackFollowup" if ozonetel_agent_id else "LeadzoStarterPack"
 
+        # Confirmed live against the real endpoint: JSON body (not form data),
+        # apiKey as a header (not a body field).
         params = {
             "userName": OZONETEL_USERNAME,
-            "apiKey": ozonetel_api_key,
             "campaignName": campaign_name,
             "phoneNumber": phone,
             "name": lead.get("Company") or "",
@@ -115,8 +116,19 @@ def main():
         if ozonetel_agent_id:
             params["agentId"] = ozonetel_agent_id
 
-        oz_resp = requests.post(f"{OZONETEL_DOMAIN}/ca_apis/AddCampaignData", data=params, timeout=20)
-        if oz_resp.status_code != 200:
+        oz_resp = requests.post(
+            f"{OZONETEL_DOMAIN}/ca_apis/AddCampaignData",
+            json=params,
+            headers={"apiKey": ozonetel_api_key},
+            timeout=20,
+        )
+        oz_body = oz_resp.json() if oz_resp.content else {}
+        oz_status = str(oz_body.get("status", "")).lower()
+        oz_message = str(oz_body.get("message", "")).lower()
+        # "Already Existed" means Ozonetel already has this number queued from
+        # a prior call -- treat as queued, not as a failure to retry forever.
+        push_ok = oz_resp.status_code == 200 and (oz_status == "success" or "already existed" in oz_message)
+        if not push_ok:
             print(f"Ozonetel push failed for lead {lead.get('id')}: {oz_resp.status_code} {oz_resp.text[:300]}")
             continue
 
