@@ -12,28 +12,6 @@ jobs:
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-
-      # Queue the next cycle immediately, before doing any work -- if this
-      # run crashes partway through, the next one is already on its way
-      # rather than the chain silently dying. GitHub's own `schedule:`
-      # trigger doesn't reliably fire more often than roughly hourly (proven
-      # empirically: a 5-minute cron here was actually firing every 5-13
-      # hours), so this self-chaining loop replaces it for anything that
-      # genuinely needs minute-level timing -- urgent callbacks and reading
-      # dispositions back from Ozonetel.
-      - name: Queue next cycle
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Retried -- this one step is the chain's single point of failure.
-        # If it doesn't go through after 3 tries, the loop below still runs
-        # for its full ~5.5 hours regardless, giving a wide window to notice
-        # and manually restart before any real gap in coverage.
-        run: |
-          for i in 1 2 3; do
-            gh workflow run live-loop.yml --repo Leadzo-tech/ozontel-report && break
-            sleep 10
-          done
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -57,4 +35,21 @@ jobs:
             python scripts/urgent_callback_push.py
             python scripts/disposition_push.py
             sleep 60
+          done
+
+      # Queued here, at the end, not the start -- queuing immediately at the
+      # start (the first version of this workflow) made every run spawn its
+      # successor within seconds of beginning, which cascaded into 20+
+      # overlapping concurrent runs in under 3 minutes instead of one clean
+      # chain. `if: always()` means this still fires even if the step above
+      # errored or hit the timeout, so one bad cycle still hands off to the
+      # next rather than silently ending the chain.
+      - name: Queue next cycle
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for i in 1 2 3; do
+            gh workflow run live-loop.yml --repo Leadzo-tech/ozontel-report && break
+            sleep 10
           done
