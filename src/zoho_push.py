@@ -195,6 +195,17 @@ def push_dispositions(
         )
         if update_resp.status_code == 200 and update_resp.json().get("data", [{}])[0].get("status") == "success":
             pushed += 1
+            comments = (r.get("Comments") or "").strip()
+            if comments:
+                requests.post(
+                    f"{api_domain}/crm/v2/Leads/{lead['id']}/Notes",
+                    headers=headers,
+                    json={"data": [{
+                        "Note_Title": f"Call note — {disposition}",
+                        "Note_Content": comments,
+                    }]},
+                    timeout=15,
+                )
         else:
             errors += 1
             log_event(
