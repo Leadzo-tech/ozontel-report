@@ -1,0 +1,60 @@
+name: Live Loop
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      # Queue the next cycle immediately, before doing any work -- if this
+      # run crashes partway through, the next one is already on its way
+      # rather than the chain silently dying. GitHub's own `schedule:`
+      # trigger doesn't reliably fire more often than roughly hourly (proven
+      # empirically: a 5-minute cron here was actually firing every 5-13
+      # hours), so this self-chaining loop replaces it for anything that
+      # genuinely needs minute-level timing -- urgent callbacks and reading
+      # dispositions back from Ozonetel.
+      - name: Queue next cycle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Retried -- this one step is the chain's single point of failure.
+        # If it doesn't go through after 3 tries, the loop below still runs
+        # for its full ~5.5 hours regardless, giving a wide window to notice
+        # and manually restart before any real gap in coverage.
+        run: |
+          for i in 1 2 3; do
+            gh workflow run live-loop.yml --repo Leadzo-tech/ozontel-report && break
+            sleep 10
+          done
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check callbacks and dispositions every 60s for ~5.5 hours
+        env:
+          PYTHONPATH: .
+          OZONETEL_API_KEY: ${{ secrets.OZONETEL_API_KEY }}
+          OZONETEL_USERNAME: ${{ secrets.OZONETEL_USERNAME }}
+          ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
+          ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+          ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
+          ZOHO_ACCOUNTS_DOMAIN: ${{ secrets.ZOHO_ACCOUNTS_DOMAIN }}
+          ZOHO_API_DOMAIN: ${{ secrets.ZOHO_API_DOMAIN }}
+        run: |
+          set +e
+          end=$(( $(date +%s) + 330*60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            python scripts/urgent_callback_push.py
+            python scripts/disposition_push.py
+            sleep 60
+          done

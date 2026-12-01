@@ -1,11 +1,11 @@
 name: Urgent Callback Push
 
 on:
-  schedule:
-    # Every 5 minutes. Independent of the hourly CDR-sync Lambda -- this is
-    # plain Zoho + Ozonetel REST calls, no AWS involved, so it can't collide
-    # with that function's reserved concurrency.
-    - cron: "*/5 * * * *"
+  # No schedule trigger -- GitHub's cron doesn't reliably fire more often
+  # than roughly hourly (confirmed empirically: real gaps of 5-13 hours on
+  # a "every 5 minutes" cron here). live-loop.yml's self-chaining loop now
+  # runs this on an actual ~60s cadence instead. Kept dispatchable for
+  # manual testing.
   workflow_dispatch:
 
 jobs:

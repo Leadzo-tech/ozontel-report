@@ -1,10 +1,9 @@
 name: Disposition Push
 
 on:
-  schedule:
-    # Every 10 minutes. Runs on GitHub Actions rather than the AWS Lambda --
-    # independent infrastructure, independent of whatever's wrong there.
-    - cron: "*/10 * * * *"
+  # No schedule trigger -- GitHub's cron doesn't reliably fire more often
+  # than roughly hourly. live-loop.yml's self-chaining loop now runs this
+  # on an actual ~60s cadence instead. Kept dispatchable for manual testing.
   workflow_dispatch:
 
 jobs:
