@@ -39,15 +39,20 @@ from src.logging_utils import log_event
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
-OUR_CAMPAIGNS = {"LeadzoStarterPack", "LeadzoStarterPackFollowup", "OB_sales_918041763410"}
+OUR_CAMPAIGNS = {"LeadzoStarterPack", "LeadzoStarterPackFollowup"}
 
 # Ozonetel agent-console disposition -> (Last_Disposition value in Zoho's
 # own vocabulary, Lead_Status stage, terminal/closed).
+#
+# "General Enquiry" is deliberately absent: agents use it as a catch-all for
+# very different real outcomes (requested callback, not interested,
+# voicemail, disconnected) -- mapping it to any one stage would be wrong for
+# most of what it actually covers. Left unmapped, it's simply skipped (no
+# Lead_Status change) until agents use an accurate disposition.
 DISPOSITION_MAP: dict[str, tuple[str, str, bool]] = {
     "DNP": ("No answer", "No Response", False),
     "Decision Maker NA": ("Callback requested", "Connected - Follow-up", False),
     "Interested": ("Callback requested", "Connected - Follow-up", False),
-    "General Enquiry": ("Callback requested", "Connected - Follow-up", False),
     "Meeting Scheduled": ("Demo booked", "Demo Scheduled", False),
     "Demo Completed": ("Interested - negotiating", "Negotiation", False),
     "Offer Given": ("Interested - offer given", "Payment Link Shared", False),
@@ -116,30 +121,22 @@ def push_dispositions(
     access_token = _access_token(client_id, client_secret, refresh_token, accounts_domain)
     headers = {"Authorization": f"Zoho-oauthtoken {access_token}", "Content-Type": "application/json"}
 
-    # Candidate set: the whole Leads module, not just Ozonetel_Queued leads.
-    # OB_sales_918041763410 is a pre-existing campaign agents dial from
-    # directly -- those leads were never pushed by dial_scheduler, so
-    # Ozonetel_Queued is never true for them, and a queued-only search would
-    # silently skip every real disposition from that campaign. Leads module
-    # is small enough (a few hundred records) that a full paginated list is
-    # cheap -- one or two calls -- compared to scanning the whole module.
-    candidates: list[dict] = []
-    page = 1
-    while True:
-        list_resp = requests.get(
-            f"{api_domain}/crm/v2/Leads",
-            headers=headers,
-            params={"per_page": 200, "page": page, "fields": "Phone,Last_Call_ID,Dials_Today,Owner"},
-            timeout=20,
-        )
-        if list_resp.status_code == 204:
-            break
-        list_resp.raise_for_status()
-        body = list_resp.json()
-        candidates.extend(body.get("data", []))
-        if not body.get("info", {}).get("more_records"):
-            break
-        page += 1
+    # Candidate set: only leads currently out for a call. Narrows the search
+    # and means phone-matching never has to scan the whole Leads module.
+    # Only our two automated campaigns are read here (see OUR_CAMPAIGNS), and
+    # any lead on either of them was pushed by dial_scheduler/
+    # urgent_callback_push, so Ozonetel_Queued is reliably true for it.
+    search_resp = requests.get(
+        f"{api_domain}/crm/v2/Leads/search",
+        headers=headers,
+        params={"criteria": "(Ozonetel_Queued:equals:true)"},
+        timeout=20,
+    )
+    if search_resp.status_code == 204:
+        candidates = []
+    else:
+        search_resp.raise_for_status()
+        candidates = search_resp.json().get("data", [])
     by_digits = {_digits(c.get("Phone", "")): c for c in candidates if _digits(c.get("Phone", ""))}
 
     assigned_agent_ids = _assigned_agent_ids(records)
