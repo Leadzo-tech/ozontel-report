@@ -117,7 +117,7 @@ def main():
             "priority": 90,
             "checkDuplicate": "true",
             "customFields1": lead.get("Category") or "",
-            "customFields2": lead.get("Admin_Panel_Link") or "",
+            "customFields2": lead.get("Admin_Panel_URL") or "",
             "customFields3": lead.get("Last_Disposition") or "",
         }
         if ozonetel_agent_id:
