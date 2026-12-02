@@ -105,6 +105,10 @@ def main():
 
         # Confirmed live against the real endpoint: JSON body (not form data),
         # apiKey as a header (not a body field).
+        # Ozonetel's seller_signups mapping has exactly 3 open custom slots on
+        # the agent screen pop -- used for Category, the Admin Panel link, and
+        # the most recent disposition label so the agent has context before
+        # the call connects. Mirrors dial_scheduler's fields exactly.
         params = {
             "userName": OZONETEL_USERNAME,
             "campaignName": campaign_name,
@@ -112,6 +116,9 @@ def main():
             "name": lead.get("Company") or "",
             "priority": 90,
             "checkDuplicate": "true",
+            "customFields1": lead.get("Category") or "",
+            "customFields2": lead.get("Admin_Panel_Link") or "",
+            "customFields3": lead.get("Last_Disposition") or "",
         }
         if ozonetel_agent_id:
             params["agentId"] = ozonetel_agent_id
