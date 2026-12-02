@@ -169,6 +169,7 @@ def push_dispositions(
             "Last_Disposition": last_disposition,
             "Last_Call_At": now.strftime("%Y-%m-%dT%H:%M:%S+05:30"),
             "Last_Call_ID": call_id,
+            "Last_Called_By": r.get("AgentName") or "",
             "Dials_Today": int(lead.get("Dials_Today") or 0) + 1,
             "Ozonetel_Queued": False,
             "Next_Call_At": None if terminal else _next_call_at(now, disposition),
