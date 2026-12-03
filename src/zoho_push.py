@@ -165,12 +165,24 @@ def push_dispositions(
 
         last_disposition, lead_status, terminal = DISPOSITION_MAP[disposition]
 
+        # DNP is cumulative across all time (never resets), separate from
+        # Dials_Today's daily pacing cap -- 7 total no-answers means genuinely
+        # unreachable, not just unreachable today. Nurture Reactivation picks
+        # it back up automatically after 30 days via Modified_Time.
+        call_attempts = int(lead.get("Call_Attempts") or 0)
+        if disposition == "DNP":
+            call_attempts += 1
+            if call_attempts >= 7:
+                lead_status = "Nurture"
+                terminal = True
+
         update: dict[str, Any] = {
             "Lead_Status": lead_status,
             "Last_Disposition": last_disposition,
             "Last_Call_At": now.strftime("%Y-%m-%dT%H:%M:%S+05:30"),
             "Last_Call_ID": call_id,
             "Last_Called_By": r.get("AgentName") or "",
+            "Call_Attempts": call_attempts,
             "Dials_Today": int(lead.get("Dials_Today") or 0) + 1,
             "Ozonetel_Queued": False,
             "Next_Call_At": None if terminal else _next_call_at(now, disposition),
