@@ -109,11 +109,17 @@ def main():
         # the agent screen pop -- used for Category, the Admin Panel link, and
         # the most recent disposition label so the agent has context before
         # the call connects. Mirrors dial_scheduler's fields exactly.
+        #
+        # Ozonetel's "name" field rejects "&" and "'" outright ("Please Pass
+        # Valid Name", HTTP 400) -- both common in real company names ("X &
+        # Associates", "Chocho cake's"). Sanitized rather than losing the push.
+        safe_name = (lead.get("Company") or "").replace("&", "and").replace("'", "")
+
         params = {
             "userName": OZONETEL_USERNAME,
             "campaignName": campaign_name,
             "phoneNumber": phone,
-            "name": lead.get("Company") or "",
+            "name": safe_name,
             "priority": 90,
             "checkDuplicate": "true",
             "customFields1": lead.get("Category") or "",
