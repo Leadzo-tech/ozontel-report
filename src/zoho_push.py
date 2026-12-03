@@ -87,12 +87,12 @@ def _assigned_agent_ids(records: list[dict]) -> dict[str, str]:
 
 def _next_call_at(now: datetime, disposition: str) -> str | None:
     hour = now.hour
-    is_calling_hours = 10 <= hour < 19 and now.strftime("%A") != "Sunday"
+    is_calling_hours = 9 <= hour < 18 and now.strftime("%A") != "Sunday"
     if disposition == "DNP" and is_calling_hours:
         nxt = now + timedelta(minutes=120)
     else:
-        roll_days = 0 if (hour < 10 and now.strftime("%A") != "Sunday") else 1
-        nxt = (now + timedelta(days=roll_days)).replace(hour=10, minute=0, second=0, microsecond=0)
+        roll_days = 0 if (hour < 9 and now.strftime("%A") != "Sunday") else 1
+        nxt = (now + timedelta(days=roll_days)).replace(hour=9, minute=0, second=0, microsecond=0)
     return nxt.strftime("%Y-%m-%dT%H:%M:%S+05:30")
 
 
