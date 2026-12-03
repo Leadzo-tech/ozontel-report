@@ -18,7 +18,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Check callbacks and dispositions every 10min, 9am-8pm IST, for ~5.5 hours
+      - name: Check callbacks and dispositions every 10min, 9am-6pm IST, for ~5.5 hours
         env:
           PYTHONPATH: .
           OZONETEL_API_KEY: ${{ secrets.OZONETEL_API_KEY }}
@@ -33,11 +33,11 @@ jobs:
           end=$(( $(date +%s) + 330*60 ))
           while [ "$(date +%s)" -lt "$end" ]; do
             hour_ist=$(TZ='Asia/Kolkata' date +%H)
-            if [ "$hour_ist" -ge 9 ] && [ "$hour_ist" -lt 20 ]; then
+            if [ "$hour_ist" -ge 9 ] && [ "$hour_ist" -lt 18 ]; then
               python scripts/urgent_callback_push.py
               python scripts/disposition_push.py
             else
-              echo "Outside 9am-8pm IST (hour=$hour_ist) -- skipping this cycle"
+              echo "Outside 9am-6pm IST (hour=$hour_ist) -- skipping this cycle"
             fi
             sleep 600
           done
