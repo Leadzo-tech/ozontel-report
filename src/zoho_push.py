@@ -165,16 +165,21 @@ def push_dispositions(
 
         last_disposition, lead_status, terminal = DISPOSITION_MAP[disposition]
 
-        # DNP is cumulative across all time (never resets), separate from
-        # Dials_Today's daily pacing cap -- 7 total no-answers means genuinely
-        # unreachable, not just unreachable today. Nurture Reactivation picks
-        # it back up automatically after 30 days via Modified_Time.
-        call_attempts = int(lead.get("Call_Attempts") or 0)
+        # Nurture-via-no-answer is a calendar-day check, not an attempt count --
+        # 7 days since the *first* DNP in this streak, regardless of the retry
+        # interval (2hrs today, maybe 8hrs later). First_DNP_At is set once,
+        # on the first DNP of a streak, and cleared the moment any non-DNP
+        # disposition happens (a real answer resets the streak). Nurture
+        # Reactivation still picks it back up after 30 days via Modified_Time.
+        first_dnp_raw = lead.get("First_DNP_At")
+        first_dnp_at: datetime | None
         if disposition == "DNP":
-            call_attempts += 1
-            if call_attempts >= 7:
+            first_dnp_at = datetime.fromisoformat(first_dnp_raw) if first_dnp_raw else now
+            if (now - first_dnp_at).days >= 7:
                 lead_status = "Nurture"
                 terminal = True
+        else:
+            first_dnp_at = None  # any real answer clears the no-answer streak
 
         update: dict[str, Any] = {
             "Lead_Status": lead_status,
@@ -182,7 +187,7 @@ def push_dispositions(
             "Last_Call_At": now.strftime("%Y-%m-%dT%H:%M:%S+05:30"),
             "Last_Call_ID": call_id,
             "Last_Called_By": r.get("AgentName") or "",
-            "Call_Attempts": call_attempts,
+            "First_DNP_At": first_dnp_at.strftime("%Y-%m-%dT%H:%M:%S+05:30") if first_dnp_at else None,
             "Dials_Today": int(lead.get("Dials_Today") or 0) + 1,
             "Ozonetel_Queued": False,
             "Next_Call_At": None if terminal else _next_call_at(now, disposition),
