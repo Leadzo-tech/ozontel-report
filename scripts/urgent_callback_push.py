@@ -21,6 +21,19 @@ CALLBACK_STATUSES = {"Connected - Follow-up", "Negotiation", "Demo Scheduled"}
 OZONETEL_USERNAME = "leadzo"
 OZONETEL_DOMAIN = "https://in1-ccaas-api.ozonetel.com"
 
+# Zoho only has a single login -- there are no per-agent Zoho Users, so Owner
+# can never distinguish which Ozonetel agent actually spoke to a lead, and the
+# Agents module that was meant to bridge Owner -> Ozonetel_Agent_ID is empty.
+# Last_Called_By is written directly from Ozonetel's own CDR (by
+# zoho_push.py), so it's the one field that's actually agent-specific.
+# Mapping it straight to the Ozonetel agent ID needed for agent-wise routing,
+# instead of going through Owner/Agents at all. Update this map if agents
+# change; there are only two today.
+AGENT_NAME_TO_OZONETEL_ID = {
+    "Rakshit Honakeri": "rakshit@leadzo.co.in",
+    "Gopika Nair": "gopika.g@leadzo.co.in",
+}
+
 
 def zoho_access_token(client_id, client_secret, refresh_token, accounts_domain):
     resp = requests.post(
@@ -86,20 +99,8 @@ def main():
         if dials_today >= 2:
             continue
 
-        owner = lead.get("Owner") or {}
-        owner_id = owner.get("id")
-        ozonetel_agent_id = ""
-        if owner_id:
-            agent_resp = requests.get(
-                f"{api_domain}/crm/v2/Agents/search",
-                headers=headers,
-                params={"criteria": f"(Agent_User:equals:{owner_id})"},
-                timeout=15,
-            )
-            if agent_resp.status_code == 200:
-                rows = agent_resp.json().get("data", [])
-                if rows:
-                    ozonetel_agent_id = rows[0].get("Ozonetel_Agent_ID") or ""
+        last_called_by = lead.get("Last_Called_By") or ""
+        ozonetel_agent_id = AGENT_NAME_TO_OZONETEL_ID.get(last_called_by, "")
 
         campaign_name = "LeadzoStarterPackFollowup" if ozonetel_agent_id else "LeadzoStarterPack"
 
