@@ -6,6 +6,15 @@ on:
 permissions:
   actions: write
 
+# Only one chain should ever be alive at a time. Without this, a manual
+# restart (cancel the stale run, dispatch a fresh one) races against the
+# stale run's own "Queue next cycle" step and leaves two parallel chains
+# running -- cancel-in-progress here makes a new dispatch cleanly replace
+# whatever's currently running instead of running alongside it.
+concurrency:
+  group: live-loop
+  cancel-in-progress: true
+
 jobs:
   loop:
     runs-on: ubuntu-latest
@@ -46,11 +55,14 @@ jobs:
       # start (the first version of this workflow) made every run spawn its
       # successor within seconds of beginning, which cascaded into 20+
       # overlapping concurrent runs in under 3 minutes instead of one clean
-      # chain. `if: always()` means this still fires even if the step above
-      # errored or hit the timeout, so one bad cycle still hands off to the
-      # next rather than silently ending the chain.
+      # chain. `!cancelled()` (not `always()`) means this still fires on a
+      # genuine error or timeout -- so one bad cycle still hands off to the
+      # next -- but NOT when the run was deliberately cancelled (e.g. a
+      # manual restart), since in that case something else is already
+      # taking over and a cancelled run queuing its own successor is exactly
+      # what creates duplicate parallel chains.
       - name: Queue next cycle
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
