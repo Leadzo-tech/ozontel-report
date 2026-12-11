@@ -33,6 +33,10 @@ AGENT_NAME_TO_OZONETEL_ID = {
     "Rakshit Honakeri": "rakshit@leadzo.co.in",
     "Gopika Nair": "gopika.g@leadzo.co.in",
 }
+# Last_Called_By is sometimes typed by hand (not just written by the CDR sync),
+# so match case-insensitively rather than silently losing agent-wise routing
+# over a casing mismatch.
+AGENT_NAME_TO_OZONETEL_ID_CI = {k.lower(): v for k, v in AGENT_NAME_TO_OZONETEL_ID.items()}
 
 
 def zoho_access_token(client_id, client_secret, refresh_token, accounts_domain):
@@ -61,7 +65,21 @@ def main():
     access_token = zoho_access_token(client_id, client_secret, refresh_token, accounts_domain)
     headers = {"Authorization": f"Zoho-oauthtoken {access_token}", "Content-Type": "application/json"}
 
-    criteria = "(Ozonetel_Queued:equals:false)"
+    # Deliberately NOT filtering on Ozonetel_Queued here. That flag means
+    # "has this lead ever been pushed to Ozonetel, at any point" -- it gets
+    # set True on first push and nothing ever resets it, so gating on
+    # `=false` made every lead invisible to this script forever after its
+    # first call, even once a brand-new callback was scheduled on it
+    # (Last_Called_By + Next_Call_At set again). The real duplicate-push
+    # guards are Next_Call_At <= now (below) and Dials_Today < 2 (below) --
+    # Ozonetel_Queued isn't needed for correctness here, and Ozonetel's own
+    # API safely no-ops with "Already Existed" if we do push a number it
+    # already has queued.
+    criteria = (
+        "(Lead_Status:equals:Connected - Follow-up)"
+        "or(Lead_Status:equals:Negotiation)"
+        "or(Lead_Status:equals:Demo Scheduled)"
+    )
     resp = requests.get(
         f"{api_domain}/crm/v2/Leads/search",
         headers=headers,
@@ -100,7 +118,7 @@ def main():
             continue
 
         last_called_by = lead.get("Last_Called_By") or ""
-        ozonetel_agent_id = AGENT_NAME_TO_OZONETEL_ID.get(last_called_by, "")
+        ozonetel_agent_id = AGENT_NAME_TO_OZONETEL_ID_CI.get(last_called_by.strip().lower(), "")
 
         campaign_name = "LeadzoStarterPackFollowup" if ozonetel_agent_id else "LeadzoStarterPack"
 
